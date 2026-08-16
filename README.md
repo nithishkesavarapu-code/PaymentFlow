@@ -185,8 +185,3 @@ Run the automated test suite powered by **Jest** and **Supertest**:
 npm test
 ```
 
----
-
-## 📜 License
-
-This project is licensed under the **ISC License**.
