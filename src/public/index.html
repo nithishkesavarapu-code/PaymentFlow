@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PaymentFlow - Payment Gateway Developer Dashboard & Sandbox</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚡</text></svg>">
+</head>
+<body>
+
+  <!-- Navbar -->
+  <nav class="navbar">
+    <div class="brand">
+      <div class="brand-icon">⚡</div>
+      <span>PaymentFlow Engine</span>
+    </div>
+    <div class="nav-badges">
+      <div class="badge-pill badge-green" id="dbStatus">● Database: PostgreSQL Connected</div>
+      <div class="badge-pill badge-cyan" id="redisStatus">● Cache: Redis Lock Engine Active</div>
+    </div>
+  </nav>
+
+  <div class="container">
+    
+    <!-- Top Stats -->
+    <div class="stats-grid">
+      <div class="stat-box">
+        <div class="stat-lbl">Total Processing Volume</div>
+        <div class="stat-val" id="statVolume">₹0.00</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-lbl">Total Transactions</div>
+        <div class="stat-val" id="statTxCount">0</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-lbl">Success Rate</div>
+        <div class="stat-val" style="color: #34d399;" id="statSuccessRate">0%</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-lbl">Merchant Wallet Balance</div>
+        <div class="stat-val" style="color: #38bdf8;" id="statWallet">₹0.00</div>
+      </div>
+    </div>
+
+    <!-- Main Grid -->
+    <div class="grid-3">
+
+      <!-- Column 1: Payment Checkout Simulator -->
+      <div class="card">
+        <div class="card-title">
+          <span>💳 Payment Checkout Simulator</span>
+        </div>
+
+        <div class="tabs">
+          <button class="tab-btn active" onclick="switchMethod('CARD')">Card</button>
+          <button class="tab-btn" onclick="switchMethod('UPI')">UPI</button>
+          <button class="tab-btn" onclick="switchMethod('WALLET')">Wallet</button>
+        </div>
+
+        <form id="paymentForm" onsubmit="handlePaymentSubmit(event)">
+          
+          <div class="form-group">
+            <label>Amount (INR)</label>
+            <input type="number" id="payAmount" class="form-control" value="1499" required min="1" step="any">
+          </div>
+
+          <div class="form-group">
+            <label>Idempotency Key (Optional Header)</label>
+            <div style="display: flex; gap: 0.5rem;">
+              <input type="text" id="payIdempotencyKey" class="form-control" style="font-family: var(--font-mono); font-size: 0.8rem;" placeholder="e.g. key-uuid-1234">
+              <button type="button" class="btn btn-secondary" style="width: auto; padding: 0.5rem 0.75rem;" onclick="generateIdempotencyKey()">🎲</button>
+            </div>
+          </div>
+
+          <!-- Card Inputs -->
+          <div id="cardSection">
+            <div class="form-group">
+              <label>Card Number (Luhn Validated) <span id="cardBrandBadge" class="brand-badge" style="display:none;"></span></label>
+              <input type="text" id="cardNumber" class="form-control" value="4111111111111111" placeholder="4111 1111 1111 1111" oninput="onCardInput(this)">
+              <small style="color: var(--text-muted); font-size: 0.75rem; display: block; margin-top: 0.2rem;">
+                Tip: Ends in <code>0000</code> = Timeout/Retry, <code>9999</code> = Declined
+              </small>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.5rem;">
+              <div class="form-group">
+                <label>Exp Month</label>
+                <input type="text" id="cardMonth" class="form-control" value="12">
+              </div>
+              <div class="form-group">
+                <label>Exp Year</label>
+                <input type="text" id="cardYear" class="form-control" value="28">
+              </div>
+              <div class="form-group">
+                <label>CVV</label>
+                <input type="password" id="cardCvv" class="form-control" value="123">
+              </div>
+            </div>
+          </div>
+
+          <!-- UPI Inputs -->
+          <div id="upiSection" style="display: none;">
+            <div class="form-group">
+              <label>UPI Virtual Payment Address (VPA)</label>
+              <input type="text" id="upiVpa" class="form-control" value="user@okaxis" placeholder="username@bank">
+              <small style="color: var(--text-muted); font-size: 0.75rem; display: block; margin-top: 0.2rem;">
+                Tip: <code>timeout@bank</code> = Soft timeout retry, <code>fail@bank</code> = Invalid PIN
+              </small>
+            </div>
+          </div>
+
+          <!-- Wallet Inputs -->
+          <div id="walletSection" style="display: none;">
+            <div class="form-group">
+              <label>Wallet ID</label>
+              <input type="text" id="walletIdInput" class="form-control" value="wallet_merchant_main">
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary" id="btnSubmitPayment" style="margin-top: 1rem;">
+            <span>⚡ Process Payment</span>
+          </button>
+        </form>
+
+        <div style="margin-top: 1.5rem; border-top: 1px solid var(--panel-border); padding-top: 1rem;">
+          <div style="font-size: 0.85rem; font-weight: 600; margin-bottom: 0.5rem;">🧪 Quick Idempotency Test</div>
+          <button class="btn btn-secondary" onclick="testIdempotencyLock()">
+            <span>🔄 Fire 2 Concurrent Duplicate Payments</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Column 2: Transactions & Rules -->
+      <div class="card">
+        <div class="card-title">
+          <span>📋 Real-Time Transactions & Acquirer Routing</span>
+          <button class="btn btn-secondary" style="width: auto; padding: 0.4rem 0.8rem; font-size: 0.8rem;" onclick="loadDashboard()">↻ Refresh</button>
+        </div>
+
+        <div style="overflow-x: auto; flex: 1;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Tx ID</th>
+                <th>Method</th>
+                <th>Amount</th>
+                <th>Acquirer / Route</th>
+                <th>Retries</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="txTableBody">
+              <tr><td colspan="6" style="text-align: center; color: var(--text-muted);">Loading transactions...</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div style="margin-top: 1.5rem; border-top: 1px solid var(--panel-border); padding-top: 1rem;">
+          <div style="font-size: 0.9rem; font-weight: 600; margin-bottom: 0.75rem; display: flex; justify-content: space-between; align-items: center;">
+            <span>⚙️ Merchant Routing Rules Engine</span>
+            <button class="btn btn-secondary" style="width: auto; padding: 0.3rem 0.6rem; font-size: 0.75rem;" onclick="toggleAddRuleModal()">+ Add Rule</button>
+          </div>
+          <div id="routingRulesList" style="font-size: 0.82rem; color: var(--text-muted);">
+            Loading active rules...
+          </div>
+        </div>
+      </div>
+
+      <!-- Column 3: Live API & Webhook Output Terminal -->
+      <div class="card">
+        <div class="card-title">
+          <span>📡 Live API Response & Webhook Logs</span>
+          <span class="badge-pill badge-cyan" style="font-size: 0.7rem;">HMAC SHA-256</span>
+        </div>
+
+        <div style="margin-bottom: 0.5rem; font-size: 0.8rem; color: var(--text-muted); font-weight: 600;">API Execution Output:</div>
+        <div class="terminal" id="apiTerminal">// Awaiting payment execution...</div>
+
+        <div style="margin-top: 1.25rem; margin-bottom: 0.5rem; font-size: 0.8rem; color: var(--text-muted); font-weight: 600;">Signed Webhook Dispatch Logs:</div>
+        <div class="terminal" id="webhookTerminal" style="height: 180px; color: #a5b4fc;">// Signed merchant webhook payloads will stream here...</div>
+      </div>
+
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
